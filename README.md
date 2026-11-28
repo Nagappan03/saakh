@@ -1,36 +1,50 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Saakh (साख)
 
-## Getting Started
+**Your shop's bank record, ready for a loan.** Built for BUILD 2036 (TiE Global Summit 2026), track *The Rise of New India*, by team Orbit 36.
 
-First, run the development server:
+## The problem
+Only about 14% of India's MSMEs get formal credit (Deloitte, 2025), and the credit gap is estimated at ₹25 to 30 lakh crore. Most small shops have no ITR or GST history for a lender to read, even when their UPI and bank statements show steady trade for years. Lenders want that evidence in a form they can underwrite; shop owners don't know what lenders look for.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## What Saakh does
+Upload six or more months of a bank or UPI statement (CSV or PDF). Saakh's agent:
+1. **Reads** every transaction (CSV parser, PDF line parser, Gemini for messy statements).
+2. **Classifies** each line: UPI sales, cash deposits, supplier payments, rent, wages, EMIs, bounces, drawings (rules first, Gemini for the unclear ones).
+3. **Computes the metrics lenders check**: monthly sales, growth, volatility, digital share, distinct and repeat UPI customers, buyer concentration, average balance, low-balance days, bounces, existing EMIs and monthly surplus.
+4. **Scores credit readiness** (0 to 100) across 8 explainable factors, and estimates the loan the business can carry: the lower of the 20%-of-turnover working-capital norm and what the surplus can repay.
+5. **Matches schemes**: PM MUDRA (Shishu, Kishore, Tarun, Tarun Plus), CGTMSE, PM SVANidhi, PM Vishwakarma, Stand-Up India and Madhya Pradesh's Mukhyamantri Udyam Kranti Yojana, with the reason for each fit or non-fit.
+6. **Writes** a plain summary for the owner in Hindi or English, and a cover note for the loan officer.
+7. **Seals** a consented credit file (JSON with a SHA-256 fingerprint) that the owner can share with a lender.
+
+## Architecture
+```mermaid
+flowchart LR
+  O[Shop owner<br/>Hindi or English] -->|CSV / PDF statement| W[Next.js web app]
+  W -->|/api/analyze| P[Agent pipeline<br/>Node.js]
+  P --> R1[Parse<br/>CSV, PDF text]
+  R1 -->|messy PDF| G[(Gemini)]
+  P --> C[Classify<br/>rules + Gemini]
+  P --> M[Metrics engine]
+  M --> S[Readiness score<br/>8 factors]
+  M --> L[Loan sizing<br/>WC norm + repayment capacity]
+  S & L --> K[Scheme matcher<br/>central + MP schemes]
+  K --> N[Narrative<br/>Gemini, with template fallback]
+  N --> F[Sealed credit file<br/>consent + SHA-256]
+  F --> LO[Lender]
 ```
+Numbers are computed deterministically; Gemini only reads and writes, and is told to use the computed facts only. The app works without a Gemini key, on rules and templates.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Tech
+Next.js 15 (React, TypeScript, Tailwind), Node.js API route, Google Gemini (`@google/genai`), papaparse, pdf-parse. Deployed on Railway.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Run locally
+```
+npm install
+cp .env.example .env.local   # add GEMINI_API_KEY to enable Gemini
+npm run dev                  # http://localhost:3000
+```
+Sample statements: `npm run samples` regenerates three **fictional** Indore businesses (a kirana store, a poha stall and a namkeen maker) with six months of synthetic transactions, as CSV and PDF.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Roadmap
+Account Aggregator consent flow to pull statements directly, GST and Udyam lookups, WhatsApp intake in Hindi, a lender dashboard and pilots with MP lenders and MSME support centres.
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+*Saakh estimates readiness; it is not a credit decision. Scheme terms change; confirm with the bank.*
