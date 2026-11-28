@@ -39,6 +39,17 @@ const T = {
   },
 };
 
+const STEP_HI: Record<string, string> = {
+  "Read statement": "स्टेटमेंट पढ़ा", "Read messy statement with Gemini": "Gemini से उलझा स्टेटमेंट पढ़ा", "Classify transactions": "लेन-देन छाँटे",
+  "Ask Gemini about unclear lines": "अस्पष्ट लाइनें Gemini से पूछीं", "Compute lender metrics": "बैंक के आंकड़े निकाले", "Score credit readiness": "साख स्कोर बनाया",
+  "Match loan schemes": "लोन योजनाएँ मिलाईं", "Write summary and lender note with Gemini": "Gemini से सारांश और बैंक नोट लिखा", "Write summary with Gemini": "Gemini से सारांश लिखा", "Seal credit file": "क्रेडिट फ़ाइल सील की",
+};
+const ASSUME_HI = [
+  "कार्यशील पूंजी ज़रूरत: अनुमानित सालाना टर्नओवर का 20% (नायक समिति मानक, जिसे बैंक छोटे उद्यमों के लिए इस्तेमाल करते हैं)।",
+  "नई EMI इतनी रखी गई है कि सभी EMI खर्च और मालिक की निकासी के बाद औसत मासिक बचत के 50% के अंदर रहें।",
+  "उदाहरण की शर्तें: 12% सालाना, 36 महीने। असली ब्याज दर और अवधि बैंक तय करेगा।",
+  "इस अवधि में भुगतान बाउंस होने के कारण राशि 40% घटाई गई।",
+];
 const fmt = (n: number) => n >= 1e7 ? `₹${(n / 1e7).toFixed(2)} Cr` : n >= 1e5 ? `₹${(n / 1e5).toFixed(1)} L` : `₹${Math.round(n).toLocaleString("en-IN")}`;
 const TYPES: [Profile["type"], string, string][] = [["kirana", "Kirana / retail", "किराना / खुदरा"], ["food_stall", "Food stall / street vendor", "फ़ूड स्टॉल / रेहड़ी"], ["manufacturer", "Small manufacturer", "छोटा निर्माता"], ["services", "Services", "सेवाएँ"], ["artisan", "Artisan / craft", "कारीगर / शिल्प"], ["other", "Other", "अन्य"]];
 
@@ -161,7 +172,7 @@ export default function Home() {
                 {report.trace.map((s, i) => (
                   <li key={i} className={`flex gap-2.5 text-sm transition-opacity duration-300 ${i < shown ? "opacity-100" : "opacity-0"}`}>
                     <span className="mt-0.5 h-4 w-4 flex-none rounded-full bg-emerald-600 text-center text-[10px] leading-4 text-white">✓</span>
-                    <span><span className="font-medium">{s.step}</span><br /><span className="text-stone-500">{s.detail}{s.ms ? ` · ${s.ms} ms` : ""}</span></span>
+                    <span><span className="font-medium">{lang === "hi" ? STEP_HI[s.step] ?? s.step : s.step}</span><br /><span className="text-stone-500">{s.detail}{s.ms ? ` · ${s.ms} ms` : ""}</span></span>
                   </li>
                 ))}
               </ol>
@@ -196,7 +207,7 @@ export default function Home() {
                     <Stat label={t.wc} value={fmt(report.loan.workingCapitalNorm)} />
                     <Stat label={t.cap} value={fmt(report.loan.repaymentCapacity)} />
                   </div>
-                  <ul className="mt-4 list-disc space-y-1 pl-5 text-xs text-stone-500">{report.loan.assumptions.map((a, i) => <li key={i}>{a}</li>)}</ul>
+                  <ul className="mt-4 list-disc space-y-1 pl-5 text-xs text-stone-500">{report.loan.assumptions.map((a, i) => <li key={i}>{lang === "hi" ? ASSUME_HI[i] ?? a : a}</li>)}</ul>
                 </Card>
                 <Card title={t.monthly}><Bars rows={report.metrics.monthly} /></Card>
               </div>
