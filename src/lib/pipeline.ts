@@ -19,7 +19,7 @@ export async function analyze(input: Input): Promise<Report> {
   let rows: Txn[] = await t("Read statement", () => input.kind === "csv" ? parseCsv(input.content) : parseStatementText(input.content),
     r => `${r.length} transactions found`);
   if (rows.length < 10 && input.kind === "pdf-text" && aiAvailable()) {
-    rows = await t("Read messy statement with Gemini", () => extractRows(input.content), r => `${r.length} transactions recovered`);
+    rows = await t("Read messy statement with Gemini", () => withTimeout(extractRows(input.content), 40000), r => `${r.length} transactions recovered`);
     aiUsed = true;
   }
   if (rows.length < 10) throw new Error("Couldn't read enough transactions from this statement. Try the CSV export from net banking.");
@@ -32,7 +32,7 @@ export async function analyze(input: Input): Promise<Report> {
     const unknown = [...new Set(rows.filter(x => x.category === "other_income" || x.category === "other_expense").map(x => x.narration))].slice(0, 80);
     if (unknown.length) {
       try {
-        const map = await t("Ask Gemini about unclear lines", () => classifyUnknown(unknown), r => `${Object.keys(r).length} lines categorised`);
+        const map = await t("Ask Gemini about unclear lines", () => withTimeout(classifyUnknown(unknown), 9000), r => `${Object.keys(r).length} lines categorised`);
         rows = rows.map(x => (map[x.narration] ? { ...x, category: map[x.narration] } : x));
         aiUsed = true;
       } catch { trace.push({ step: "Ask Gemini about unclear lines", detail: "skipped (model unavailable)", ms: 0 }); }
@@ -54,7 +54,7 @@ export async function analyze(input: Input): Promise<Report> {
   let lenderNote = templateLenderNote(input.profile, metrics, score, loan.suggested);
   if (aiAvailable()) {
     try {
-      const n = await t("Write summary and lender note with Gemini", () => writeNarrative(input.lang, input.profile, metrics, score, factors, loan, schemes), () => "done");
+      const n = await t("Write summary and lender note with Gemini", () => withTimeout(writeNarrative(input.lang, input.profile, metrics, score, factors, loan, schemes, improve.map(x => x.en)), 9000), () => "done");
       if (n.summary) summary = n.summary; if (n.lenderNote) lenderNote = n.lenderNote; aiUsed = true;
     } catch { trace.push({ step: "Write summary with Gemini", detail: "skipped, used template", ms: 0 }); }
   }
@@ -84,4 +84,8 @@ function templateSummary(lang: Lang, p: Profile, score: number, amt: number, emi
 }
 function templateLenderNote(p: Profile, m: Metrics, score: number, amt: number) {
   return `${p.businessName}, ${p.city}, ${p.yearsInBusiness} years in business. Bank statement analysis over ${m.months} months shows average business inflows of ${lakh(m.avgMonthlyInflow)} a month (${m.digitalSharePct.toFixed(0)}% digital) from ${m.uniqueUpiPayers} distinct UPI payers, ${m.inflowGrowthPct >= 0 ? "growing" : "declining"} ${Math.abs(m.inflowGrowthPct).toFixed(0)}% over the period. ${m.bounces ? `${m.bounces} payment bounce(s) noted.` : "No payment bounces noted."} Saakh readiness score ${score}/100; suggested facility ${lakh(amt)}. Figures are derived from bank statements and are not verified income documents.`;
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
 }

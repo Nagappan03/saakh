@@ -1,7 +1,7 @@
 import { GoogleGenAI, Type } from "@google/genai";
 import type { Category, Factor, Lang, LoanView, Metrics, Profile, SchemeMatch, Txn } from "./types";
 
-const MODEL = process.env.GEMINI_MODEL || "gemini-3.6-flash";
+const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const key = () => process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || "";
 export const aiAvailable = () => Boolean(key());
 const client = () => new GoogleGenAI({ apiKey: key() });
@@ -39,18 +39,19 @@ export async function classifyUnknown(narrations: string[]): Promise<Record<stri
 }
 
 /** Writes the owner's summary (in their language) and a lender cover note (English). Facts come only from the computed numbers. */
-export async function writeNarrative(lang: Lang, p: Profile, m: Metrics, score: number, factors: Factor[], loan: LoanView, schemes: SchemeMatch[]) {
+export async function writeNarrative(lang: Lang, p: Profile, m: Metrics, score: number, factors: Factor[], loan: LoanView, schemes: SchemeMatch[], nextSteps: string[]) {
   const facts = {
     business: p, score, factors: factors.map(f => ({ factor: f.label.en, score: `${f.score}/${f.max}`, note: f.note.en })),
     period: `${m.periodStart} to ${m.periodEnd}`, avgMonthlySales: Math.round(m.avgMonthlyInflow), annualTurnoverEst: Math.round(m.annualTurnoverEst),
     growthPct: Math.round(m.inflowGrowthPct), digitalSharePct: Math.round(m.digitalSharePct), uniqueUpiCustomers: m.uniqueUpiPayers,
     bounces: m.bounces, existingMonthlyEmi: Math.round(m.existingEmi), suggestedLoan: loan.suggested, suggestedEmi: Math.round(loan.monthlyEmi),
     schemes: schemes.filter(s => s.fit !== "no").map(s => s.name),
+    nextStepOptions: nextSteps,
   };
   const res = await client().models.generateContent({
     model: MODEL,
     contents: `You are Saakh, a credit-readiness assistant for small Indian businesses. Use ONLY the facts below; do not invent numbers.
-1) "summary": 3 or 4 short sentences for the shop owner in ${lang === "hi" ? "simple Hindi (Devanagari)" : "simple English"}: where they stand, the loan they can likely get and the EMI, and the single most useful thing to do next. Use ₹ and Indian number style.
+1) "summary": 3 or 4 short sentences for the shop owner in ${lang === "hi" ? "simple Hindi (Devanagari)" : "simple English"}: where they stand, the loan they can likely get and the EMI, and the next step, which must be the first item of nextStepOptions in your own words. Do not add advice, legal requirements or loan terms that are not in the facts. Use ₹ and Indian number style.
 2) "lenderNote": 4 or 5 sentences in formal English for a loan officer: business, cash-flow evidence, risks, and the suggested facility. Mention that figures come from bank statement analysis and are not verified income documents.
 Facts: ${JSON.stringify(facts)}`,
     config: { responseMimeType: "application/json", responseSchema: { type: Type.OBJECT, properties: { summary: { type: Type.STRING }, lenderNote: { type: Type.STRING } }, required: ["summary", "lenderNote"] } },
